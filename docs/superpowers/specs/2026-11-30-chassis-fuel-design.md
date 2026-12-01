@@ -48,17 +48,19 @@ MQTT in, from obd2mqtt:
 CAN out, to the panel:
 
 - DGN 1FEA8, priority 6, 8 data bytes.
-- Byte 3 = fuel level, uint8, whole percent 0-100, no scaling. Never 0xFF: with
-  no reading the frame is not sent.
-- Every other byte 0xFF (byte 4 DPF and byte 5 DEF are diesel-only; the van is gas).
+- Byte 3 = fuel level, uint8, standard RV-C percent (Table 5.3): 0.5 % per bit,
+  0-200 for 0-100 %. Never 0xFF: with no reading the frame is not sent.
+  (Amended 2026-11-30 at the owner's request to follow the spec; originally whole
+  percent, after the Mira app's Mid City decoder. The panel displays (raw + 1) >> 1.)
+- Every other byte 0xFF (the RVIA proposal puts an odometer in bytes 4-7; the Mid
+  City bridge puts DPF and DEF in bytes 4 and 5; neither is sent).
 - Source address `82` (the address rvc2mqtt already transmits from; the panel's
   receive filter ignores the sender). Not `C0`, which firefly-firmware uses as a
   probe address.
-- Every 5 s. The panel treats anything above 100 as no reading.
+- Every 5 s.
 
-Layout source: the Mira app's `ChassisBridge.cls.js` in firefly-firmware (reads
-bytes 3, 4, 5) and an RVIA amendment proposal. The ratified spec table has not been
-read.
+Layout source: the RVIA amendment proposal for 1FEA8 (fuel level in byte 3, values
+per Table 5.3). The ratified spec table has not been read.
 
 ## Approaches considered
 
@@ -79,15 +81,14 @@ read.
 - Subscribes to `<base>/fuel_level` and `<base>/status` with retained messages
   accepted.
 - Holds the last good value in memory. Each interval, `tick()` queues one 1FEA8
-  frame with the value rounded to a whole percent; if none has arrived yet it
+  frame with the value rounded to the nearest half percent; if none has arrived yet it
   queues nothing.
 - A payload that is non-numeric or outside 0-100 is ignored (the previous value is
   kept) and logged once per distinct bad payload, not every time.
 - `obd/status` is logged on change only; it does not affect what is sent.
 - `process_rvc_msg` returns `False` for everything: the entity consumes no bus
   messages, so it cannot starve other entities under first-match dispatch.
-- `rvc-spec.yml`: add 1FEA8 with fuel level (byte 3), DPF level (byte 4), DEF
-  level (byte 5), all uint8 percent.
+- `rvc-spec.yml`: add 1FEA8 with fuel level (byte 3, `unit: pct`).
 - Test file `test/chassis_fuel_test.py`; a line in the docs where entity types and
   floorplan options are listed.
 

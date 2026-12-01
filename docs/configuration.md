@@ -503,10 +503,11 @@ level comes from MQTT, published by obd2mqtt from the vehicle's OBD port:
 `<source_topic_base>/fuel_level` (retained, percent 0-100) and
 `<source_topic_base>/status` (retained, `online` or `offline`, logged only).
 
-One frame is sent every `interval` seconds with the fuel level as a whole
-percent in byte 3 and every other byte not-available.  Nothing is sent until
+One frame is sent every `interval` seconds with the fuel level in byte 3 as a
+standard RV-C percent (0.5 % per bit, so 93 % is sent as 186) and every other
+byte not-available.  Nothing is sent until
 a first reading arrives (the Firefly panel shows dashes when no frame has come
-for 10 s, and would draw a not-available byte as "255%"), so a missing reading
+for 10 s, and would draw a not-available byte as a number), so a missing reading
 is never shown as a number.  After that the last good value keeps going out
 while the vehicle is off.
 The entry takes no `instance` and publishes nothing to MQTT.

@@ -96,11 +96,12 @@ class Test_Frame(unittest.TestCase):
     def test_value_in_byte_3(self):
         e, _ = _make_entity()
         e.process_mqtt_msg('obd/fuel_level', '92.9')
-        self.assertEqual(e.build_frame()['data'], bytes.fromhex('FFFFFF5DFFFFFFFF'))
+        self.assertEqual(e.build_frame()['data'], bytes.fromhex('FFFFFFBAFFFFFFFF'))   # 92.9 % -> 186 half-percent steps
 
     def test_rounding_and_edges(self):
-        for payload, byte3 in (('99.6', 100), ('0.4', 0), ('0.0', 0), ('100.0', 100),
-                               ('50', 50), (b'92.9', 93), (' 12.3 ', 12)):
+        # RV-C Table 5.3 percent: 0.5 % per bit, nearest step
+        for payload, byte3 in (('99.6', 199), ('0.4', 1), ('0.2', 0), ('0.0', 0), ('100.0', 200),
+                               ('99.9', 200), ('50', 100), (b'92.9', 186), (' 12.3 ', 25)):
             e, _ = _make_entity()
             e.process_mqtt_msg('obd/fuel_level', payload)
             self.assertEqual(e.build_frame()['data'][3], byte3, payload)
@@ -110,7 +111,7 @@ class Test_Frame(unittest.TestCase):
         e.process_mqtt_msg('obd/fuel_level', '40.0')
         for bad in ('', 'abc', 'nan', 'inf', '-1', '100.1', None, b'\xff\xfe'):
             e.process_mqtt_msg('obd/fuel_level', bad)
-            self.assertEqual(e.build_frame()['data'][3], 40, repr(bad))
+            self.assertEqual(e.build_frame()['data'][3], 80, repr(bad))
 
     def test_bad_payload_logged_once(self):
         e, _ = _make_entity()
@@ -124,10 +125,10 @@ class Test_Frame(unittest.TestCase):
         e, _ = _make_entity()
         e.process_mqtt_msg('obd/fuel_level', '40.0')
         e.process_mqtt_msg('obd/status', 'offline')
-        self.assertEqual(e.build_frame()['data'][3], 40)
+        self.assertEqual(e.build_frame()['data'][3], 80)
         e.process_mqtt_msg('obd/status', 'garbage')   # must not raise
         e.process_mqtt_msg('obd/status', None)
-        self.assertEqual(e.build_frame()['data'][3], 40)
+        self.assertEqual(e.build_frame()['data'][3], 80)
 
 
 class Test_Timing(unittest.TestCase):
@@ -157,7 +158,7 @@ class Test_Timing(unittest.TestCase):
         e.process_mqtt_msg('obd/status', 'offline')
         e.tick(1000.0)
         e.tick(1005.0)
-        self.assertEqual([f['data'][3] for f in _frames(e)], [40, 40])
+        self.assertEqual([f['data'][3] for f in _frames(e)], [80, 80])
 
     def test_tick_sends_latest_value(self):
         e, _ = _make_entity()
@@ -165,7 +166,7 @@ class Test_Timing(unittest.TestCase):
         e.tick(1000.0)
         e.process_mqtt_msg('obd/fuel_level', '75.2')
         e.tick(1005.0)
-        self.assertEqual([f['data'][3] for f in _frames(e)], [10, 75])
+        self.assertEqual([f['data'][3] for f in _frames(e)], [20, 150])
 
     def test_first_reading_goes_out_without_waiting_an_interval(self):
         # After a restart the first tick usually beats the retained value
@@ -174,7 +175,7 @@ class Test_Timing(unittest.TestCase):
         e.tick(1000.0)
         e.process_mqtt_msg('obd/fuel_level', '61.0')
         e.tick(1000.001)
-        self.assertEqual([f['data'][3] for f in _frames(e)], [61])
+        self.assertEqual([f['data'][3] for f in _frames(e)], [122])
         e.tick(1000.002)
         e.tick(1005.0)
         self.assertEqual(len(_frames(e)), 0)      # regular cadence resumes from the early send

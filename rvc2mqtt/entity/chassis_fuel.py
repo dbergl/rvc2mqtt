@@ -9,11 +9,12 @@ Subscribes to two retained topics published by obd2mqtt:
 
 and, once it has a reading, transmits one frame every `interval` seconds:
 
-    byte 3      fuel level, whole percent 0-100
-    all others  0xFF (byte 4 DPF and byte 5 DEF are diesel-only)
+    byte 3      fuel level, standard RV-C percent (Table 5.3): 0.5 % per bit,
+                so 0-200 for 0-100 %
+    all others  0xFF (no data)
 
 Nothing is sent until a first reading arrives: the Firefly panel draws a
-received 0xFF as "255%", and shows dashes when no frame has come for 10 s, so
+received 0xFF as a number, and shows dashes when no frame has come for 10 s, so
 silence is the "no reading" signal.  From the first reading on, the last good
 value keeps going out while the vehicle is off or obd2mqtt is offline.
 `status` is only logged.
@@ -130,7 +131,8 @@ class ChassisFuel(EntityPluginBaseClass):
 
     def build_frame(self) -> dict:
         level = self.fuel_level
-        byte3 = NOT_AVAILABLE if level is None else min(100, int(level + 0.5))
+        # 0.5 % per bit, nearest step; a valid reading is 0-100 % so 0-200.
+        byte3 = NOT_AVAILABLE if level is None else min(200, int(level * 2 + 0.5))
         data = bytes([0xFF, 0xFF, 0xFF, byte3, 0xFF, 0xFF, 0xFF, 0xFF])
         return {"dgn": DGN, "data": data, "source_id": self.source_id}
 

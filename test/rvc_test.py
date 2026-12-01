@@ -35,15 +35,15 @@ class Test_RVC_Decoder(unittest.TestCase):
         print(results)
 
     def test_chassis_mobility_status_2(self):
-        # 19FEA882: priority 6, DGN 1FEA8, source 82.  Levels are whole
-        # percent on the wire (not RV-C's usual 0.5 %/bit), 255 = no data.
+        # 19FEA882: priority 6, DGN 1FEA8, source 82.  Fuel level is a
+        # standard RV-C percent: 0.5 % per bit, so 0xBA (186) is 93 %.
         rvc = RVC_Decoder()
         rvc.load_rvc_spec(rvc_spec_file_path)
-        results = rvc.rvc_decode(int("19fea882", 16), "FFFFFF5DFFFFFFFF")
+        results = rvc.rvc_decode(int("19fea882", 16), "FFFFFFBAFFFFFFFF")
         self.assertEqual(results['name'], 'CHASSIS_MOBILITY_STATUS_2')
-        self.assertEqual(results['fuel_level'], 93)
-        self.assertEqual(results['dpf_level'], 255)
-        self.assertEqual(results['def_level'], 255)
+        self.assertEqual(results['fuel_level'], 93.0)
+        self.assertNotIn('dpf_level', results)
+        self.assertNotIn('def_level', results)
 
     def test_diagnostic_message(self):
         rvc = RVC_Decoder()
