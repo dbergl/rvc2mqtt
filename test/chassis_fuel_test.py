@@ -134,17 +134,30 @@ class Test_Timing(unittest.TestCase):
 
     def test_one_frame_per_interval(self):
         e, _ = _make_entity()
+        e.process_mqtt_msg('obd/fuel_level', '50.0')
         for t in (1000.0, 1000.001, 1002.5, 1004.999):
             e.tick(t)
         self.assertEqual(len(_frames(e)), 1)          # first tick sends, rest inside the interval
         e.tick(1005.0)
         self.assertEqual(len(_frames(e)), 1)
 
-    def test_sends_with_no_value_and_while_offline(self):
+    def test_silent_until_a_first_reading(self):
+        # The panel draws a received 0xFF as "255%"; no frame at all is its
+        # "no reading" signal (dashes after 10 s).
         e, _ = _make_entity()
+        e.process_mqtt_msg('obd/status', 'online')
+        e.process_mqtt_msg('obd/fuel_level', 'abc')
+        for t in (1000.0, 1005.0, 1010.0):
+            e.tick(t)
+        self.assertEqual(_frames(e), [])
+
+    def test_keeps_sending_last_value_while_offline(self):
+        e, _ = _make_entity()
+        e.process_mqtt_msg('obd/fuel_level', '40.0')
         e.process_mqtt_msg('obd/status', 'offline')
         e.tick(1000.0)
-        self.assertEqual(_frames(e)[0]['data'][3], 0xFF)
+        e.tick(1005.0)
+        self.assertEqual([f['data'][3] for f in _frames(e)], [40, 40])
 
     def test_tick_sends_latest_value(self):
         e, _ = _make_entity()
@@ -161,7 +174,7 @@ class Test_Timing(unittest.TestCase):
         e.tick(1000.0)
         e.process_mqtt_msg('obd/fuel_level', '61.0')
         e.tick(1000.001)
-        self.assertEqual([f['data'][3] for f in _frames(e)], [0xFF, 61])
+        self.assertEqual([f['data'][3] for f in _frames(e)], [61])
         e.tick(1000.002)
         e.tick(1005.0)
         self.assertEqual(len(_frames(e)), 0)      # regular cadence resumes from the early send

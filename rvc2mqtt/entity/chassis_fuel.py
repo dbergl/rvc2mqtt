@@ -7,14 +7,16 @@ Subscribes to two retained topics published by obd2mqtt:
     <source_topic_base>/fuel_level   plain number, percent 0.0-100.0
     <source_topic_base>/status       online | offline
 
-and transmits one frame every `interval` seconds:
+and, once it has a reading, transmits one frame every `interval` seconds:
 
-    byte 3      fuel level, whole percent 0-100, 0xFF = no reading yet
+    byte 3      fuel level, whole percent 0-100
     all others  0xFF (byte 4 DPF and byte 5 DEF are diesel-only)
 
-The last good value keeps going out while the vehicle is off or obd2mqtt is
-offline, and 0xFF goes out until a first reading arrives, so the bus never
-goes quiet and never shows a false 0 %.  `status` is only logged.
+Nothing is sent until a first reading arrives: the Firefly panel draws a
+received 0xFF as "255%", and shows dashes when no frame has come for 10 s, so
+silence is the "no reading" signal.  From the first reading on, the last good
+value keeps going out while the vehicle is off or obd2mqtt is offline.
+`status` is only logged.
 
 This entity consumes no bus messages.
 
@@ -80,7 +82,6 @@ class ChassisFuel(EntityPluginBaseClass):
         # no lock is needed.
         self.fuel_level = None      # last good reading, percent; None until one arrives
         self.next_tx = 0.0
-        self._send_now = False      # set on the first reading; tick() sends without waiting
         self._status = None
         self._warned_payloads = set()
 
@@ -114,13 +115,7 @@ class ChassisFuel(EntityPluginBaseClass):
         except ValueError:
             value = math.nan
         if math.isfinite(value) and 0.0 <= value <= 100.0:
-            first = self.fuel_level is None
             self.fuel_level = value
-            if first:
-                # After a restart the first tick usually beats the retained
-                # value off the broker and sends 0xFF.  Don't make the real
-                # reading wait out a whole interval behind it.
-                self._send_now = True
             return
         # Keep the previous reading.  Warn once per distinct bad payload,
         # and stop altogether once the set is full, so a misbehaving
@@ -140,9 +135,12 @@ class ChassisFuel(EntityPluginBaseClass):
         return {"dgn": DGN, "data": data, "source_id": self.source_id}
 
     def tick(self, now: float):
-        if now < self.next_tx and not self._send_now:
+        if self.fuel_level is None:
+            # No reading yet: stay silent, and leave next_tx alone so the
+            # first reading goes out on the very next tick.
             return
-        self._send_now = False
+        if now < self.next_tx:
+            return
         self.next_tx = now + self.interval
         self.send_queue.put(self.build_frame())
 

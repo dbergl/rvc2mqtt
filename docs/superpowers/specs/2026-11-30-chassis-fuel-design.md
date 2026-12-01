@@ -29,7 +29,10 @@ project's work, not this one's.
 
 ## Anti-goals
 
-- Showing 0% when there is simply no reading. No reading is sent as not-available.
+- Showing a number when there is simply no reading. Until a first reading arrives
+  nothing is sent at all (amended 2026-11-30 at the panel side's request: the
+  panel's stock readout draws a received 0xFF as "255%", and shows dashes when no
+  frame has come for 10 s).
 - Going silent because obd2mqtt is offline. The panel shows dashes after about 10 s
   without a frame, which should mean "bridge stopped", not "van is off".
 
@@ -45,7 +48,8 @@ MQTT in, from obd2mqtt:
 CAN out, to the panel:
 
 - DGN 1FEA8, priority 6, 8 data bytes.
-- Byte 3 = fuel level, uint8, whole percent 0-100, no scaling. 0xFF = no reading.
+- Byte 3 = fuel level, uint8, whole percent 0-100, no scaling. Never 0xFF: with
+  no reading the frame is not sent.
 - Every other byte 0xFF (byte 4 DPF and byte 5 DEF are diesel-only; the van is gas).
 - Source address `82` (the address rvc2mqtt already transmits from; the panel's
   receive filter ignores the sender). Not `C0`, which firefly-firmware uses as a
@@ -75,7 +79,8 @@ read.
 - Subscribes to `<base>/fuel_level` and `<base>/status` with retained messages
   accepted.
 - Holds the last good value in memory. Each interval, `tick()` queues one 1FEA8
-  frame: the value rounded to a whole percent, or 0xFF if none has arrived.
+  frame with the value rounded to a whole percent; if none has arrived yet it
+  queues nothing.
 - A payload that is non-numeric or outside 0-100 is ignored (the previous value is
   kept) and logged once per distinct bad payload, not every time.
 - `obd/status` is logged on change only; it does not affect what is sent.
