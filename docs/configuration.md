@@ -495,6 +495,28 @@ Notes for a Firefly coach:
 * Without `shore_breaker_g12_sync`, the panel's first press steps from the
   G12's own value (factory 30 A), not from the inverter's.
 
+### Chassis fuel level (`chassis_fuel`)
+
+Puts the vehicle's fuel level on the RV-C bus as `CHASSIS_MOBILITY_STATUS_2`
+(DGN 1FEA8), for coaches whose heater or generator burns chassis fuel.  The
+level comes from MQTT, published by obd2mqtt from the vehicle's OBD port:
+`<source_topic_base>/fuel_level` (retained, percent 0-100) and
+`<source_topic_base>/status` (retained, `online` or `offline`, logged only).
+
+One frame is sent every `interval` seconds with the fuel level as a whole
+percent in byte 3 and every other byte not-available.  The last good value
+keeps going out while the vehicle is off, and not-available (0xFF) is sent
+until a first reading arrives, so a missing reading is never shown as 0 %.
+The entry takes no `instance` and publishes nothing to MQTT.
+
+```yaml
+  - name: CHASSIS_MOBILITY_STATUS_2
+    type: chassis_fuel
+    source_topic_base: obd     # default; reads <base>/fuel_level and <base>/status
+    source_id: '82'            # default; CAN source address, hex
+    interval: 5                # seconds between transmissions (default 5)
+```
+
 ### Example
 
 ``` yaml
