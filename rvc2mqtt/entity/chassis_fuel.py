@@ -80,6 +80,7 @@ class ChassisFuel(EntityPluginBaseClass):
         # no lock is needed.
         self.fuel_level = None      # last good reading, percent; None until one arrives
         self.next_tx = 0.0
+        self._send_now = False      # set on the first reading; tick() sends without waiting
         self._status = None
         self._warned_payloads = set()
 
@@ -113,7 +114,13 @@ class ChassisFuel(EntityPluginBaseClass):
         except ValueError:
             value = math.nan
         if math.isfinite(value) and 0.0 <= value <= 100.0:
+            first = self.fuel_level is None
             self.fuel_level = value
+            if first:
+                # After a restart the first tick usually beats the retained
+                # value off the broker and sends 0xFF.  Don't make the real
+                # reading wait out a whole interval behind it.
+                self._send_now = True
             return
         # Keep the previous reading.  Warn once per distinct bad payload,
         # and stop altogether once the set is full, so a misbehaving
@@ -133,8 +140,9 @@ class ChassisFuel(EntityPluginBaseClass):
         return {"dgn": DGN, "data": data, "source_id": self.source_id}
 
     def tick(self, now: float):
-        if now < self.next_tx:
+        if now < self.next_tx and not self._send_now:
             return
+        self._send_now = False
         self.next_tx = now + self.interval
         self.send_queue.put(self.build_frame())
 

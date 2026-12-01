@@ -154,6 +154,28 @@ class Test_Timing(unittest.TestCase):
         e.tick(1005.0)
         self.assertEqual([f['data'][3] for f in _frames(e)], [10, 75])
 
+    def test_first_reading_goes_out_without_waiting_an_interval(self):
+        # After a restart the first tick usually beats the retained value
+        # off the broker; the reading must not then sit for a whole interval.
+        e, _ = _make_entity()
+        e.tick(1000.0)
+        e.process_mqtt_msg('obd/fuel_level', '61.0')
+        e.tick(1000.001)
+        self.assertEqual([f['data'][3] for f in _frames(e)], [0xFF, 61])
+        e.tick(1000.002)
+        e.tick(1005.0)
+        self.assertEqual(len(_frames(e)), 0)      # regular cadence resumes from the early send
+        e.tick(1005.001)
+        self.assertEqual(len(_frames(e)), 1)
+
+    def test_later_readings_do_not_send_early(self):
+        e, _ = _make_entity()
+        e.process_mqtt_msg('obd/fuel_level', '61.0')
+        e.tick(1000.0)
+        e.process_mqtt_msg('obd/fuel_level', '60.0')
+        e.tick(1000.001)
+        self.assertEqual(len(_frames(e)), 1)
+
 
 class Test_Bus(unittest.TestCase):
 
