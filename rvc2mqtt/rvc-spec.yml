@@ -4608,6 +4608,23 @@ API_VERSION: 0
   name: SOLAR_EQUALIZATION_CONFIGURATION_COMMAND
   alias: 1FEAE
 
+# Layout from the Firefly Mira app's Mid City chassis-bridge decoder (reads
+# bytes 3, 4, 5) and an RVIA amendment proposal; the ratified table has not been
+# checked.  Levels are whole percent on the wire, 255 = no data, so they carry
+# no `unit: pct` (which would halve them as RV-C's usual 0.5 %/bit).
+1FEA8:
+  name: CHASSIS_MOBILITY_STATUS_2
+  parameters:
+    - byte: 3
+      name: fuel level
+      type: uint8
+    - byte: 4
+      name: dpf level
+      type: uint8
+    - byte: 5
+      name: def level
+      type: uint8
+
 1FEA7:
   name: ROOF_FAN_STATUS_1
   parameters:
